@@ -4,12 +4,13 @@ import { sendContactFormEmail } from '../services/boardMailService.js';
 
 export const createMessage = asyncHandler(async (req, res) => {
   const message = await messageService.createMessage(req.user, req.body);
-  res.status(201).json({ message });
+  // `message` is the original key read by the web portal; `data` is the documented one.
+  res.status(201).json({ success: true, data: message, message });
 });
 
 export const listMessages = asyncHandler(async (req, res) => {
   const messages = await messageService.listMessagesForTicket(req.user, req.query.ticketId);
-  res.status(200).json({ messages });
+  res.status(200).json({ success: true, data: messages, messages });
 });
 
 export const getMessageSummary = asyncHandler(async (req, res) => {

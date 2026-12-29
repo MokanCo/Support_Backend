@@ -45,6 +45,8 @@ const swaggerDefinition = {
     { name: 'Tickets', description: 'Support tickets' },
     { name: 'Ticket internal notes', description: 'Staff-only notes on tickets (admin & support)' },
     { name: 'Messages', description: 'Ticket conversation messages' },
+    { name: 'Device Tokens', description: 'FCM device registration for push notifications' },
+    { name: 'Announcements', description: 'Announcements and their push delivery. Only admins can manage them.' },
     { name: 'Onboarding', description: 'Public location onboarding wizard and admin review' },
     { name: 'Documents', description: 'Document upload/list/delete (files stored in Cloudflare R2)' },
     { name: 'Marketing Assets', description: 'Marketing asset upload/list/delete (Cloudflare R2)' },
@@ -168,7 +170,10 @@ const swaggerDefinition = {
           id: { type: 'string' },
           ticketId: { type: 'string' },
           senderId: { type: 'string' },
-          text: { type: 'string' },
+          senderName: { type: 'string', example: 'User One' },
+          text_message: { type: 'string', example: 'Hello' },
+          text: { type: 'string', description: 'Same value as text_message; used by the web portal' },
+          isSystem: { type: 'boolean', description: 'True for automated ticket created / closed lines' },
           createdAt: { type: 'string', format: 'date-time' },
           updatedAt: { type: 'string', format: 'date-time' },
           sender: {
@@ -309,12 +314,155 @@ const swaggerDefinition = {
           },
         },
       },
-      CreateMessageRequest: {
+      StandardErrorResponse: {
         type: 'object',
-        required: ['ticketId', 'text'],
+        required: ['success', 'error', 'message'],
         properties: {
-          ticketId: { type: 'string' },
-          text: { type: 'string', example: 'We are looking into this now.' },
+          success: { type: 'boolean', example: false },
+          error: { type: 'string', example: 'Error message', description: 'Same value as message' },
+          message: { type: 'string', example: 'Error message' },
+        },
+      },
+      SendMessageRequest: {
+        type: 'object',
+        required: ['ticketId', 'text_message'],
+        properties: {
+          ticketId: { type: 'string', description: 'Ticket id (tickets._id)', example: '507f1f77bcf86cd799439011' },
+          text_message: { type: 'string', maxLength: 10000, example: 'Hello' },
+          text: {
+            type: 'string',
+            description: 'Older name for text_message, still accepted. Ignored when text_message is present.',
+          },
+        },
+      },
+      MessageResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          data: { $ref: '#/components/schemas/Message' },
+          message: {
+            allOf: [{ $ref: '#/components/schemas/Message' }],
+            description: 'Same object as data, kept for the web portal',
+          },
+        },
+      },
+      ChatMessagesResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          data: { type: 'array', items: { $ref: '#/components/schemas/Message' } },
+          messages: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/Message' },
+            description: 'Same list as data, kept for the web portal',
+          },
+        },
+      },
+      RegisterDeviceTokenRequest: {
+        type: 'object',
+        required: ['token', 'platform'],
+        properties: {
+          token: { type: 'string', maxLength: 4096, description: 'FCM registration token of this app install' },
+          platform: { type: 'string', enum: ['ios', 'android'], example: 'ios' },
+        },
+      },
+      DeviceToken: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          userId: { type: 'string' },
+          fcm_token: { type: 'string' },
+          platform: { type: 'string', enum: ['ios', 'android'] },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      DeviceTokenResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          data: { $ref: '#/components/schemas/DeviceToken' },
+        },
+      },
+      AnnouncementPerson: {
+        type: 'object',
+        nullable: true,
+        properties: { id: { type: 'string' }, name: { type: 'string', example: 'Jane Admin' } },
+      },
+      AnnouncementDelivery: {
+        type: 'object',
+        description: 'Push delivery summary',
+        properties: {
+          status: {
+            type: 'string',
+            enum: ['not_sent', 'pending', 'sending', 'sent', 'partial', 'failed', 'no_recipients'],
+          },
+          error: { type: 'string', nullable: true, description: 'Example failure reason' },
+          recipientCount: { type: 'integer', description: 'Users targeted' },
+          deviceCount: { type: 'integer', description: 'Devices targeted' },
+          sentCount: { type: 'integer', description: 'Devices Firebase accepted the push for' },
+          failedCount: { type: 'integer' },
+          invalidTokenCount: { type: 'integer', description: 'Expired or unregistered devices, now removed' },
+          retryableCount: { type: 'integer', description: 'Failed devices that a retry would attempt again' },
+        },
+      },
+      Announcement: {
+        type: 'object',
+        description:
+          'Admins receive every field. Other users only receive id, title, message, status and publishedAt.',
+        properties: {
+          id: { type: 'string', example: '507f1f77bcf86cd799439011' },
+          title: { type: 'string', example: 'Important Update' },
+          message: { type: 'string', example: 'We have an important update for all users.' },
+          status: { type: 'string', enum: ['draft', 'published'] },
+          publishedAt: { type: 'string', format: 'date-time', nullable: true },
+          createdBy: { $ref: '#/components/schemas/AnnouncementPerson' },
+          publishedBy: { $ref: '#/components/schemas/AnnouncementPerson' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+          delivery: { $ref: '#/components/schemas/AnnouncementDelivery' },
+        },
+      },
+      CreateAnnouncementRequest: {
+        type: 'object',
+        required: ['title', 'message'],
+        properties: {
+          title: { type: 'string', maxLength: 150, example: 'Important Update' },
+          message: { type: 'string', maxLength: 5000, example: 'We have an important update for all users.' },
+          status: { type: 'string', enum: ['draft'], default: 'draft' },
+        },
+      },
+      UpdateAnnouncementRequest: {
+        allOf: [{ $ref: '#/components/schemas/CreateAnnouncementRequest' }],
+      },
+      AnnouncementResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          data: { $ref: '#/components/schemas/Announcement' },
+        },
+      },
+      AnnouncementListResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          data: { type: 'array', items: { $ref: '#/components/schemas/Announcement' } },
+          pagination: {
+            type: 'object',
+            properties: {
+              page: { type: 'integer', example: 1 },
+              pageSize: { type: 'integer', example: 10 },
+              total: { type: 'integer', example: 1 },
+              totalPages: { type: 'integer', example: 1 },
+            },
+          },
+        },
+      },
+      PublishAnnouncementResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Announcement published' },
+          data: { $ref: '#/components/schemas/Announcement' },
         },
       },
       SubmitOnboardingRequest: {
@@ -431,6 +579,7 @@ export function mountSwagger(app) {
     swaggerUi.setup(swaggerSpec, {
       explorer: true,
       customSiteTitle: 'Mokanco Support API',
+      swaggerOptions: { persistAuthorization: true },
     }),
   );
   app.get('/api-docs.json', (_req, res) => {

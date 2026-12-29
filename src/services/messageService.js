@@ -6,6 +6,8 @@ import { AppError } from '../utils/AppError.js';
 import { assertCanAccessTicket } from './accessService.js';
 import { getSystemSenderUserId } from './systemUserService.js';
 import { emitTicketMessage } from '../realtime/messageHub.js';
+import { runInBackground } from '../utils/backgroundTasks.js';
+import { notifyTicketMessage } from './pushNotificationService.js';
 
 export const AUTO_MESSAGE_TICKET_CREATED =
   'Your ticket has been generated. The related support person will be in contact with you soon.';
@@ -25,6 +27,7 @@ function formatMessage(m) {
     ticketId: idString(x.ticketId),
     senderId: idString(x.senderId),
     text: x.text,
+    text_message: x.text,
     createdAt: x.createdAt,
     updatedAt: x.updatedAt,
     isSystem: Boolean(x.isSystem),
@@ -92,7 +95,7 @@ export async function sendSystemMessage(ticketId, text, systemEvent) {
 
 /**
  * @param {{ id: string; role: string; locationId: string | null }} actor
- * @param {{ ticketId: string; text: string }} input
+ * @param {{ ticketId: string; text_message?: string; text?: string }} input
  */
 export async function createMessage(actor, input) {
   const ticket = await Ticket.findById(input.ticketId);
@@ -101,7 +104,7 @@ export async function createMessage(actor, input) {
   const msg = await Message.create({
     ticketId: new mongoose.Types.ObjectId(input.ticketId),
     senderId: new mongoose.Types.ObjectId(actor.id),
-    text: input.text.trim(),
+    text: (input.text_message ?? input.text).trim(),
     isSystem: false,
   });
 
@@ -112,6 +115,8 @@ export async function createMessage(actor, input) {
 
   const row = mapMessageDocumentToClientRow(populated);
   void emitTicketMessage(input.ticketId, row);
+  // After the message is stored and off the request path, so a Firebase problem cannot affect it.
+  runInBackground(`message-push:${row.id}`, () => notifyTicketMessage(ticket, row));
   return row;
 }
 

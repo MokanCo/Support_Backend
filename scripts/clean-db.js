@@ -15,6 +15,9 @@ import Message from '../src/models/Message.js';
 import TicketActivity from '../src/models/TicketActivity.js';
 import TicketInternalNote from '../src/models/TicketInternalNote.js';
 import UserNotification from '../src/models/UserNotification.js';
+import DeviceToken from '../src/models/DeviceToken.js';
+import Announcement from '../src/models/Announcement.js';
+import AnnouncementDelivery from '../src/models/AnnouncementDelivery.js';
 import TicketThreadRead from '../src/models/TicketThreadRead.js';
 import Board from '../src/models/Board.js';
 import BoardColumn from '../src/models/BoardColumn.js';
@@ -52,6 +55,9 @@ async function cleanDb() {
   counts.ticketActivities = await wipeCollection('TicketActivity', TicketActivity);
   counts.ticketInternalNotes = await wipeCollection('TicketInternalNote', TicketInternalNote);
   counts.userNotifications = await wipeCollection('UserNotification', UserNotification);
+  counts.announcementDeliveries = await wipeCollection('AnnouncementDelivery', AnnouncementDelivery);
+  counts.announcements = await wipeCollection('Announcement', Announcement);
+  counts.deviceTokens = await wipeCollection('DeviceToken', DeviceToken);
   counts.tickets = await wipeCollection('Ticket', Ticket);
 
   counts.users = await wipeCollection('User', User);
