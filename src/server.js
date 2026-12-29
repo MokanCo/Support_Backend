@@ -2,11 +2,13 @@ import 'dotenv/config';
 import http from 'http';
 import app from './app.js';
 import { connectDb } from './config/db.js';
+import { initFirebase } from './config/firebase.js';
 import { logMailProviderStatus } from './services/mailSender.js';
 import { attachSocketServer } from './realtime/socketServer.js';
 import { syncServiceTemplates } from './services/onboardingTemplateService.js';
 import { runOpeningDateJobs } from './services/onboardingScheduler.js';
 import { runArSchedulerTick } from './services/ar/arScheduler.js';
+import { resumeInterruptedDeliveries } from './services/announcementDeliveryService.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 
@@ -27,6 +29,7 @@ process.on('uncaughtException', (err) => {
 
 async function bootstrap() {
   await connectDb();
+  initFirebase();
   try {
     const result = await syncServiceTemplates();
     // eslint-disable-next-line no-console
@@ -84,6 +87,21 @@ async function bootstrap() {
   };
   await runArTick();
   setInterval(() => { void runArTick(); }, AR_TICK_MS);
+
+  // Announcement pushes cut off by a restart are picked up again here
+  const PUSH_RESUME_MS = 5 * 60 * 1000;
+  const runPushResume = async () => {
+    try {
+      const resumed = await resumeInterruptedDeliveries();
+      // eslint-disable-next-line no-console
+      if (resumed > 0) console.log(`[push] resumed ${resumed} announcement deliveries`);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error('[push] resume job failed', e);
+    }
+  };
+  await runPushResume();
+  setInterval(() => { void runPushResume(); }, PUSH_RESUME_MS);
 
   const shutdown = () => {
     server.close(() => process.exit(0));

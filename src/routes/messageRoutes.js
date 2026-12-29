@@ -21,7 +21,14 @@ router.use(authMiddleware);
  *   post:
  *     tags: [Messages]
  *     summary: Send message on ticket
- *     description: Appends a message to the ticket thread. Caller must have access to the ticket.
+ *     description: >
+ *       Saves the message, then sends a push notification to every registered device of the other participant.
+ *       Creator to assignee and assignee to creator. The sender is taken from the JWT and is never notified.
+ *       When an admin or another support user replies, both participants are notified.
+ *       The push has title = ticket number (MK-0001), body = the message and
+ *       data = { type "message", ticketId, messageId }. It is sent in the background, so a Firebase failure
+ *       does not affect the saved message. Nothing is sent when the recipient has no registered device.
+ *       Partners can only write on tickets they created.
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -29,53 +36,51 @@ router.use(authMiddleware);
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#/components/schemas/CreateMessageRequest'
+ *             $ref: '#/components/schemas/SendMessageRequest'
  *           example:
  *             ticketId: "507f1f77bcf86cd799439011"
- *             text: Thanks — we escalated to the network team.
+ *             text_message: Hello
  *     responses:
  *       201:
  *         description: Message created
  *         content:
  *           application/json:
  *             schema:
- *               type: object
- *               properties:
- *                 message:
- *                   $ref: '#/components/schemas/Message'
+ *               $ref: '#/components/schemas/MessageResponse'
  *       400:
  *         description: Validation error
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       401:
  *         description: Unauthorized
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       403:
- *         description: Forbidden
+ *         description: The user has no access to this ticket
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       404:
  *         description: Ticket not found
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       500:
  *         description: Server error
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *   get:
  *     tags: [Messages]
  *     summary: List messages for ticket
+ *     description: Returns every message of the ticket with sender names, oldest first. Partners can only read tickets they created.
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -84,49 +89,44 @@ router.use(authMiddleware);
  *         required: true
  *         schema:
  *           type: string
- *         description: Ticket MongoDB id
+ *         description: Ticket id (tickets._id)
  *     responses:
  *       200:
  *         description: Messages (oldest first)
  *         content:
  *           application/json:
  *             schema:
- *               type: object
- *               properties:
- *                 messages:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/Message'
+ *               $ref: '#/components/schemas/ChatMessagesResponse'
  *       400:
  *         description: Missing or invalid ticketId
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       401:
  *         description: Unauthorized
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       403:
- *         description: Forbidden
+ *         description: The user has no access to this ticket
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       404:
  *         description: Ticket not found
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  *       500:
  *         description: Server error
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/ErrorMessage'
+ *               $ref: '#/components/schemas/StandardErrorResponse'
  */
 router.post('/', createMessageValidators, validateRequest, messageController.createMessage);
 router.get('/summary', listMessagesValidators, validateRequest, messageController.getMessageSummary);

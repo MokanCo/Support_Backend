@@ -192,7 +192,13 @@ export const bulkUpdateTicketValidators = [
 
 export const createMessageValidators = [
   body('ticketId').isMongoId().withMessage('Invalid ticketId'),
-  body('text').isString().trim().notEmpty().isLength({ max: 10000 }).withMessage('text is required'),
+  // `text_message` is the documented field; `text` is what the web portal already sends.
+  body('text_message').custom((value, { req }) => {
+    const text = value ?? req.body?.text;
+    if (typeof text !== 'string' || !text.trim()) throw new Error('text_message is required');
+    if (text.trim().length > 10000) throw new Error('text_message must be at most 10000 characters');
+    return true;
+  }),
 ];
 
 export const listMessagesValidators = [
